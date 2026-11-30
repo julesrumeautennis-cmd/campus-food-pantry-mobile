@@ -8,21 +8,35 @@ export const pantryFonts = {
   ManropeBold: require('../assets/fonts/Manrope-Bold.ttf'),
 };
 
-// Editorial photographs from the supplied Stitch project. The API has no photo or package-size field.
-const photos: Record<string, ImageSourcePropType> = {
+// Bundled catalog illustrations keyed by the lot name and category returned by Java.
+const foodPhotos: Record<string, ImageSourcePropType> = {
   rice: require('../assets/pantry/rice.jpg'),
   'long grain white rice': require('../assets/pantry/rice.jpg'),
   pasta: require('../assets/pantry/pasta.jpg'),
   'fresh milk': require('../assets/pantry/milk.jpg'),
-  toothpaste: require('../assets/pantry/toothpaste.jpg'),
+  'canned tomato soup': require('../assets/pantry/canned-tomato-soup.jpg'),
+  'cooking oil': require('../assets/pantry/cooking-oil.jpg'),
+  'wheat flour': require('../assets/pantry/wheat-flour.jpg'),
+  'whole bread': require('../assets/pantry/whole-bread.jpg'),
   'canned beans': require('../assets/pantry/beans.jpg'),
   'canned black beans': require('../assets/pantry/beans.jpg'),
   'rolled oats': require('../assets/pantry/oats.jpg'),
 };
 
+const hygienePhotos: Record<string, ImageSourcePropType> = {
+  'bar soap': require('../assets/pantry/bar-soap.jpg'),
+  'dish soap': require('../assets/pantry/dish-soap.jpg'),
+  'laundry detergent': require('../assets/pantry/laundry-detergent.jpg'),
+  'sanitary pads': require('../assets/pantry/sanitary-pads.jpg'),
+  'shampoo': require('../assets/pantry/shampoo.jpg'),
+  'toilet paper': require('../assets/pantry/toilet-paper.jpg'),
+  'toothbrush': require('../assets/pantry/toothbrush.jpg'),
+  'toothpaste': require('../assets/pantry/toothpaste.jpg'),
+};
+
 export function productPhoto(item: Pick<Item, 'name' | 'category'>, large: boolean) {
   const name = item.name.toLowerCase().trim();
-  if ((item.category === 'Hygiene') !== (name === 'toothpaste')) return undefined;
+  if (item.category === 'Hygiene') return hygienePhotos[name];
   if (large && (name === 'rice' || name === 'long grain white rice')) return require('../assets/pantry/rice-shelf.jpg');
-  return photos[name];
+  return foodPhotos[name];
 }
