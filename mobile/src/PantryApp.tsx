@@ -107,7 +107,7 @@ export function PantryApp({ onInitialReady }: { onInitialReady: () => void }) {
   const finishFlight = useCallback((id: number) => {
     setFlights(current => current.filter(flight => flight.id !== id));
   }, []);
-  const [tabHeight, setTabHeight] = useState(61);
+  const [dockHeight, setDockHeight] = useState(61);
   const { bottom } = useSafeAreaInsets();
   const tabBottom = Math.max(10, bottom + 4);
   const activeLoad = useRef<AbortController | null>(null);
@@ -186,6 +186,10 @@ export function PantryApp({ onInitialReady }: { onInitialReady: () => void }) {
     const item = byId.get(id);
     setCart(current => setQuantity(current, id, item ? Math.min(quantity, lineLimit(current, item, me.remainingUnits)) : 0));
   }
+  function removeOne(id: number) {
+    if (inFlight.current) return;
+    setCart(current => setQuantity(current, id, (current[id] ?? 0) - 1));
+  }
   function add(item: Item, count: number, source: React.ComponentRef<typeof View> | null) {
     if (!me || inFlight.current || (cart[item.itemId] ?? 0) >= lineLimit(cart, item, me.remainingUnits)) return;
     setCart(current => setQuantity(current, item.itemId, Math.min((current[item.itemId] ?? 0) + count, lineLimit(current, item, me.remainingUnits))));
@@ -243,13 +247,13 @@ export function PantryApp({ onInitialReady }: { onInitialReady: () => void }) {
         <Notice error text={loadError || 'Unable to load your pantry.'} /><Button title="Try again" onPress={() => void refresh()} />
         <Button title="Sign out" secondary onPress={() => void signOut()} />{actionError && <Notice error text={actionError} />}</View>) : <>
         <ScrollView key={screenKey} style={s.grow} keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[s.content, { paddingBottom: tabHeight + tabBottom + 22 }]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={colors.green} />}>
+          contentContainerStyle={[s.content, { paddingBottom: dockHeight + tabBottom + 22 }]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={colors.green} />}>
           {loadError && <View style={s.tight}><Notice error text={loadError} /><Button secondary title="Try again" onPress={pull} /></View>}
           {actionError && <Notice error text={actionError} />}
           <Reveal event={screenKey} style={s.stack} testID="screen-content">
             {awaitingData ? !loadError && <ActivityIndicator accessibilityLabel="Loading pantry" color={colors.green} /> : <>
               {page.kind === 'browse' && <Shelf items={items} me={me} cart={cart} filters={filters} onFilter={setFilters}
-                onOpen={id => { setDraftQuantity(1); go({ kind: 'detail', id }); }} onAdd={(item, source) => add(item, 1, source)} onRefresh={pull} />}
+                onOpen={id => { setDraftQuantity(1); go({ kind: 'detail', id }); }} onAdd={(item, source) => add(item, 1, source)} onRemove={removeOne} onRefresh={pull} />}
               {page.kind === 'detail' && (detail ? <Detail item={detail} me={me} inBasket={inBasket} availableToAdd={room} amount={amount} onAmount={setDraftQuantity} />
                 : <Empty title="Lot unavailable" detail="The pantry team has removed this lot from the shelves." />)}
               {(page.kind === 'basket' || page.kind === 'review') && <Basket me={me} cart={cart} items={byId} review={page.kind === 'review'}
@@ -282,8 +286,11 @@ export function PantryApp({ onInitialReady }: { onInitialReady: () => void }) {
             </>}
           </Reveal>
         </ScrollView>
-        <View pointerEvents="box-none" style={[s.tabFrame, { bottom: tabBottom }]}>
-          <View nativeID="pantry-tabs" accessibilityRole="tablist" style={s.tabs} onLayout={event => setTabHeight(event.nativeEvent.layout.height)}>
+        <View pointerEvents="box-none" style={[s.tabFrame, { bottom: tabBottom }]} onLayout={event => setDockHeight(event.nativeEvent.layout.height)}>
+          {kind === 'browse' && total > 0 && <View style={s.basketShortcut}>
+            <Button title={`View basket · ${total} ${total === 1 ? 'item' : 'items'}`} icon="shopping-basket" onPress={() => go({ kind: 'basket' })} />
+          </View>}
+          <View nativeID="pantry-tabs" accessibilityRole="tablist" style={s.tabs}>
             {tabs.filter(tab => tab.kind !== 'admin' || me.role === 'ADMIN').map(tab => {
               const selected = tab.kind === activeTab;
               return <Pressable key={tab.kind} accessibilityRole="tab" accessibilityLabel={tab.label}

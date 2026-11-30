@@ -121,7 +121,7 @@ test('member and staff complete the Stitch flow through Java and PostgreSQL', { 
   await page.getByRole('button', { name: 'Try again', exact: true }).waitFor();
   await page.unroute(api + '/me');
   await click('Try again');
-  await page.getByRole('button', { name: /^View Rice, lot 101/ }).waitFor();
+  await page.getByRole('button', { name: /^View Rice,/ }).waitFor();
   assert.equal(await page.getByTestId('launch-cover').count(), 0);
   // An unavailable personal history must not prevent browsing, opening the basket or retrying.
   let historyReads = 0;
@@ -135,7 +135,7 @@ test('member and staff complete the Stitch flow through Java and PostgreSQL', { 
   await page.getByRole('button', { name: 'View basket, 0 units' }).click();
   await page.getByText('Your basket is empty').waitFor();
   await page.getByRole('tab', { name: 'Browse' }).click();
-  await page.getByRole('button', { name: /^View Rice, lot 101/ }).waitFor();
+  await page.getByRole('button', { name: /^View Rice,/ }).waitFor();
   assert.equal(await page.getByRole('alert').count(), 0);
   assert.equal(historyReads, 1);
   await page.unroute(api + '/requests/mine');
@@ -145,8 +145,9 @@ test('member and staff complete the Stitch flow through Java and PostgreSQL', { 
   assert.equal(await page.getByRole('button', { name: /^View Rice,/ }).count(), 0);
   await page.getByRole('button', { name: /^All items,/ }).click();
   await page.getByRole('button', { name: 'Sort by name' }).click();
-  await page.getByLabel('Search by name or lot ID').fill('#101');
-  await page.getByRole('button', { name: /^View Rice, lot 101/ }).click();
+  await page.getByRole('textbox', { name: 'Search pantry items' }).fill('Rice');
+  await page.getByRole('button', { name: /^View Rice,/ }).click();
+  await text('Food · Lot #101').waitFor();
   await click('Add one Rice');
   const hero = await page.getByTestId('product-hero').boundingBox();
   assert.ok(hero && hero.height > 170 && Math.abs(hero.width / hero.height - 1.65) < 0.05, 'detail photograph keeps its aspect ratio');
@@ -174,6 +175,7 @@ test('member and staff complete the Stitch flow through Java and PostgreSQL', { 
   await page.getByText(/Could not reach the pantry service/).waitFor();
   await click('Submit request (2 units)');
   await text('Request submitted').waitFor();
+  await text('The pantry team will review your request.').waitFor();
   assert.equal(submissions.length, 2);
   assert.deepEqual(submissions[0], submissions[1]);
   assert.deepEqual(submissions[0].lines, example.submit.lines);
@@ -185,12 +187,16 @@ test('member and staff complete the Stitch flow through Java and PostgreSQL', { 
   await quota(0).waitFor();
   await snapshot(page, '05-submitted');
   await click('View my requests');
-  await text('Pending').waitFor();
+  await text('Request submitted').waitFor();
+  await text('The pantry team will review your request.').waitFor();
   await page.getByRole('tab', { name: 'Browse' }).click();
   await click('Clear search');
   await click('Add one Toothpaste to basket');
   await page.getByTestId('cart-flight').waitFor({ state: 'attached' });
-  await page.getByRole('button', { name: /^View basket,/ }).click(); await click('Review request'); await click('Submit request (1 unit)');
+  await click('View basket · 1 item');
+  await text('Your basket').waitFor();
+  await click('Review request');
+  await click('Submit request (1 unit)');
   await text('Request submitted').waitFor(); await click('View my requests');
 
   const { page: staff } = await signIn(adminId, 'staff@example.test', 'reduce');
@@ -218,8 +224,9 @@ test('member and staff complete the Stitch flow through Java and PostgreSQL', { 
   await staff.getByText('Queue is clear').waitFor();
 
   await click('Refresh status');
-  await text('Approved').waitFor();
-  await text('Declined').waitFor();
+  await text('Request approved').waitFor();
+  await text('These items count toward the allowance for the week of approval.').waitFor();
+  await text('Request declined').waitFor();
   await text('Lot set aside for inspection.').waitFor();
   await snapshot(page, '07-history');
   assert.equal((await read('/items/101', member.token)).quantity, 18);
@@ -229,8 +236,37 @@ test('member and staff complete the Stitch flow through Java and PostgreSQL', { 
   await quota(2).waitFor();
   await page.setViewportSize({ width: 320, height: 640 });
   await page.getByRole('tab', { name: 'Browse' }).click();
-  await page.getByRole('button', { name: /^View Rice, lot 101/ }).waitFor();
+  await page.getByRole('button', { name: /^View Rice,/ }).waitFor();
   await snapshot(page, '08-narrow-browse');
+  const shortcut = page.getByRole('button', { name: /^View basket ·/ });
+  assert.equal(await shortcut.count(), 0);
+  assert.equal(await page.getByText(/^Lot #/).count(), 0);
+  await click('Add one Rice to basket');
+  await text('View basket · 1 item').waitFor();
+  await click('Add one Rice');
+  await text('View basket · 2 items').waitFor();
+  await click('Add one Pasta to basket');
+  await text('View basket · 3 items').waitFor();
+  assert.ok(await page.getByRole('button', { name: 'Add one Rice', exact: true }).isDisabled());
+  await snapshot(page, '08-narrow-basket-shortcut');
+  const lastItem = page.getByRole('button', { name: /^View [^,]+,/ }).last();
+  await lastItem.evaluate(el => {
+    let parent = el.parentElement;
+    while (parent && !['auto', 'scroll'].includes(getComputedStyle(parent).overflowY)) parent = parent.parentElement;
+    if (!parent) throw new Error('Shelf needs a scroll container');
+    parent.scrollTop = parent.scrollHeight;
+  });
+  const lastBox = await lastItem.boundingBox();
+  const shortcutBox = await shortcut.boundingBox();
+  const tabsBox = await page.getByRole('tablist').boundingBox();
+  assert.ok(lastBox.y + lastBox.height <= shortcutBox.y, 'Last product clears the basket action');
+  assert.ok(shortcutBox.y + shortcutBox.height <= tabsBox.y, 'Basket action clears navigation');
+  await click('Remove one Pasta');
+  await click('Remove one Rice');
+  await text('View basket · 1 item').waitFor();
+  await click('Remove one Rice');
+  await shortcut.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Add one Rice to basket' }).waitFor();
   for (const width of [375, 430]) {
     await page.setViewportSize({ width, height: 852 });
     await snapshot(page, 'browse-' + width);
@@ -239,7 +275,7 @@ test('member and staff complete the Stitch flow through Java and PostgreSQL', { 
     const safari = await webkit.launch();
     t.after(() => safari.close());
     const { page: phone } = await signIn(memberId, 'member@example.test', 'no-preference', safari, devices['iPhone 13']);
-    await phone.getByRole('button', { name: /^View Rice, lot 101/ }).waitFor();
+    await phone.getByRole('button', { name: /^View Rice,/ }).waitFor();
     assert.equal(await phone.getByRole('tab', { name: 'Admin' }).count(), 0);
     await snapshot(phone, 'iphone-webkit-browse');
     await phone.getByRole('button', { name: 'View basket, 0 units' }).tap();

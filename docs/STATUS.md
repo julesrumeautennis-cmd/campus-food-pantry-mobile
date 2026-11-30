@@ -1,5 +1,9 @@
 # Verified status
 
+## Browse and request updates
+
+The catalogue shows a basket shortcut above the tabs while at least one unit is selected. The member can adjust each lot on the shelf and read the pantry team's decision in Requests or Profile. The browser flow checks the shortcut count, quota limit, last product clearance at 320 px, and the member's submission, approval and decline messages.
+
 ## Cold launch
 
 The web app paints the Roosevelt vegetable basket before JavaScript starts. Its silhouette opens onto sign-in or the restored pantry, with a short crossfade for Reduce Motion. A slow or failed first request hands off to the screen's loading and retry controls. The mobile browser checks cover the first paint, both motion preferences, a restored session, and retry.

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { basketUnits, lineLimit, requestLines, units } from './basket';
 import type { Cart, Item, Me, PantryRequest } from './types';
-import { Badge, Button, colors, Empty, Heading, Icon, IconButton, Notice, ProductTile, Quota, RequestCard, s, Stepper } from './ui';
+import { Badge, Button, colors, Empty, Icon, IconButton, Notice, ProductTile, Quota, RequestCard, s, Stepper } from './ui';
 
 export function Basket({ me, cart, items, review, valid, onChange, onClear }: {
   me: Me; cart: Cart; items: Map<number, Item>; review: boolean; valid: boolean;
@@ -45,12 +45,8 @@ export function Basket({ me, cart, items, review, valid, onChange, onClear }: {
 }
 
 export function SubmissionResult({ request, me }: { request: PantryRequest; me: Me }) {
-  const pending = request.status === 'PENDING';
   return <View style={s.stack}>
-    <View style={styles.confirmation}><View style={styles.stamp}><Icon name="check" color={colors.white} size={32} /></View>
-      <Heading title={pending ? 'Request submitted' : 'Request received'} />
-    </View>
-    <RequestCard request={request} />
+    <RequestCard request={request} receipt />
     <Quota me={me} />
   </View>;
 }
@@ -58,5 +54,4 @@ export function SubmissionResult({ request, me }: { request: PantryRequest; me: 
 const styles = StyleSheet.create({
   section: { paddingHorizontal: 12, paddingVertical: 9, backgroundColor: colors.mint },
   line: { padding: 12, borderTopWidth: 1, borderTopColor: colors.line, gap: 9 },
-  confirmation: { gap: 12, paddingVertical: 14 }, stamp: { borderRadius: 26, width: 50, height: 50, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.forest },
 });

@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { api } from './api';
 import { lineLimit, units } from './basket';
-import { Reveal } from './motion';
 import type { Cart, Item, Me } from './types';
 import { Badge, Button, colors, Empty, Heading, Icon, IconButton, Notice, ProductTile, Quota, s, Stepper } from './ui';
 
@@ -38,16 +37,16 @@ function useShelf(items: Item[], { search, category, sort }: Filters) {
   };
 }
 
-export function Shelf({ items, me, cart, filters, onFilter, onOpen, onAdd, onRefresh }: {
+export function Shelf({ items, me, cart, filters, onFilter, onOpen, onAdd, onRemove, onRefresh }: {
   items: Item[]; me: Me; cart: Cart; filters: Filters; onFilter: (filters: Filters) => void;
-  onOpen: (id: number) => void; onAdd: (item: Item, source: React.ComponentRef<typeof View> | null) => void; onRefresh: () => void;
+  onOpen: (id: number) => void; onAdd: (item: Item, source: React.ComponentRef<typeof View> | null) => void; onRemove: (id: number) => void; onRefresh: () => void;
 }) {
   const { rows, loading, error, retry } = useShelf(items, filters);
   return <View style={s.stack}>
     <Heading title="Browse pantry" />
     <Quota me={me} />
     <View style={styles.search}>
-      <Icon name="search" /><TextInput accessibilityLabel="Search by name or lot ID" placeholder="Search items or lot ID"
+      <Icon name="search" /><TextInput accessibilityLabel="Search pantry items" placeholder="Search pantry items"
         placeholderTextColor={colors.muted} style={styles.searchInput} value={filters.search} onChangeText={search => onFilter({ ...filters, search })}
         autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
       {filters.search.length > 0 ? <IconButton name="close" label="Clear search" onPress={() => onFilter({ ...filters, search: '' })} />
@@ -59,51 +58,56 @@ export function Shelf({ items, me, cart, filters, onFilter, onOpen, onAdd, onRef
           const active = filters.category === category;
           const label = category || 'All items';
           const count = category ? items.filter(item => item.category === category).length : items.length;
-          return <Pressable key={category} accessibilityRole="button" accessibilityLabel={`${label}, ${count} lots`}
+          return <Pressable key={category} accessibilityRole="button" accessibilityLabel={`${label}, ${count} items`}
             accessibilityState={{ selected: active }} onPress={() => onFilter({ ...filters, category })}
             style={[s.chip, styles.filter, active && s.chipActive]}>
             <Text style={[s.chipText, active && styles.white]}>{label}</Text>
           </Pressable>;
         })}
       </ScrollView>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Sort by ${filters.sort === 'id' ? 'name' : 'lot ID'}`}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Sort by ${filters.sort === 'id' ? 'name' : 'default order'}`}
         onPress={() => onFilter({ ...filters, sort: filters.sort === 'id' ? 'name' : 'id' })} style={styles.sort}>
-        <Icon name="sort" size={17} /><Text style={s.small}>{filters.sort === 'id' ? 'Lot ID' : 'A–Z'}</Text>
+        <Icon name="sort" size={17} /><Text style={s.small}>{filters.sort === 'id' ? 'Default' : 'A–Z'}</Text>
       </Pressable>
     </View>
     {loading ? <ActivityIndicator accessibilityLabel="Loading items" color={colors.green} />
       : error ? <><Notice text={error} error /><Button secondary title="Retry search" onPress={retry} /></>
-      : !rows.length ? <Empty title="No items found" detail={items.length ? 'Try another name, lot ID or category.' : 'The pantry team has not added any lots yet.'} />
+      : !rows.length ? <Empty title="No items found" detail={items.length ? 'Try another name or category.' : 'The pantry team has not added any items yet.'} />
       : <View style={s.shelf}>{rows.map((item, index) => {
         const quantity = cart[item.itemId] ?? 0;
         const limit = lineLimit(cart, item, me.remainingUnits);
         const unavailable = item.availability === 'EXPIRED' || item.availability === 'OUT_OF_STOCK';
         return <View key={item.itemId} style={[styles.shelfRow, index > 0 && styles.divider]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`View ${item.name}, lot ${item.itemId}, ${item.availability.toLowerCase().replaceAll('_', ' ')}`}
+          <Pressable accessibilityRole="button" accessibilityLabel={`View ${item.name}, ${item.availability.toLowerCase().replaceAll('_', ' ')}`}
             onPress={() => onOpen(item.itemId)} style={({ pressed }) => [styles.product, pressed && s.pressed]}>
-            <View style={unavailable && { opacity: 0.55 }}><ProductTile item={item} /></View>
+            <View style={unavailable && { opacity: 0.55 }}><ProductTile item={item} size="shelf" /></View>
             <View style={[s.grow, s.tight]}>
-              <View style={styles.nameRow}><Text style={s.subtitle}>{item.name}</Text><Text style={styles.lot}>Lot #{item.itemId}</Text></View>
-              <Badge text={item.availability} quantity={item.quantity} />
+              <Text style={s.subtitle}>{item.name}</Text>
+              {item.availability !== 'IN_STOCK' && <Badge text={item.availability} />}
             </View>
           </Pressable>
-          <ShelfAdd item={item} quantity={quantity} disabled={quantity >= limit} unavailable={unavailable} onAdd={onAdd} />
+          <ShelfQuantity item={item} quantity={quantity} limit={limit} unavailable={unavailable} onAdd={onAdd} onRemove={onRemove} />
         </View>;
       })}</View>}
   </View>;
 }
 
-function ShelfAdd({ item, quantity, disabled, unavailable, onAdd }: {
-  item: Item; quantity: number; disabled: boolean; unavailable: boolean;
-  onAdd: (item: Item, source: React.ComponentRef<typeof View> | null) => void;
+function ShelfQuantity({ item, quantity, limit, unavailable, onAdd, onRemove }: {
+  item: Item; quantity: number; limit: number; unavailable: boolean;
+  onAdd: (item: Item, source: React.ComponentRef<typeof View> | null) => void; onRemove: (id: number) => void;
 }) {
   const source = useRef<React.ComponentRef<typeof View>>(null);
-  return <Pressable ref={source} accessibilityRole="button" accessibilityLabel={`Add one ${item.name} to basket`}
-    disabled={disabled} accessibilityState={{ disabled }} onPress={() => onAdd(item, source.current)}
-    style={({ pressed }) => [s.iconButton, styles.add, disabled && styles.quiet, pressed && s.pressed]}>
-    <Reveal event={quantity} count>{quantity > 0 ? <Text style={[styles.count, disabled && { color: colors.green }]}>{quantity}</Text>
-      : <Icon name={unavailable ? 'block' : 'add'} color={disabled ? colors.muted : colors.white} />}</Reveal>
-  </Pressable>;
+  const addOne = () => onAdd(item, source.current);
+  return <View ref={source} collapsable={false} style={styles.quantity}>
+    {quantity > 0
+      ? <Stepper name={item.name} value={quantity} max={limit}
+          onChange={value => value > quantity ? addOne() : onRemove(item.itemId)} />
+      : <Pressable accessibilityRole="button" accessibilityLabel={`Add one ${item.name} to basket`}
+          disabled={limit === 0} accessibilityState={{ disabled: limit === 0 }} onPress={addOne}
+          style={({ pressed }) => [s.iconButton, styles.add, limit === 0 && styles.quiet, pressed && s.pressed]}>
+          <Icon name={unavailable ? 'block' : 'add'} size={26} color={limit === 0 ? colors.muted : colors.white} />
+        </Pressable>}
+  </View>;
 }
 
 export function Detail({ item, me, inBasket, availableToAdd, amount, onAmount }: {
@@ -111,7 +115,7 @@ export function Detail({ item, me, inBasket, availableToAdd, amount, onAmount }:
 }) {
   return <View style={s.stack}>
     <View style={s.card}>
-      <ProductTile item={item} large />
+      <ProductTile item={item} size="hero" />
       <Text accessibilityRole="header" style={s.title}>{item.name}</Text>
       <Text style={s.body}>{item.category} · Lot #{item.itemId}</Text>
       {item.expirationDate && <View style={s.inline}><Icon name="event" size={16} /><Text style={s.small}>Best before {item.expirationDate}</Text></View>}
@@ -131,11 +135,9 @@ const styles = StyleSheet.create({
   filters: { flexDirection: 'row', alignItems: 'center', gap: 6 }, filterTrack: { alignItems: 'center', gap: 5 },
   filter: { paddingHorizontal: 9 }, white: { color: colors.white },
   sort: { flexDirection: 'row', minHeight: 44, alignItems: 'center', gap: 2, paddingHorizontal: 3 },
-  shelfRow: { padding: 11, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 76 },
+  shelfRow: { padding: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
-  product: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 11 },
-  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 5 },
-  lot: { fontFamily: 'ManropeSemiBold', color: colors.muted, fontSize: 11 },
+  product: { flexGrow: 1, flexShrink: 1, flexBasis: 156, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  quantity: { marginLeft: 'auto' },
   add: { backgroundColor: colors.green, borderRadius: 12 }, quiet: { backgroundColor: colors.mint },
-  count: { color: colors.white, fontFamily: 'ManropeBold', fontSize: 17, textAlign: 'center' },
 });
