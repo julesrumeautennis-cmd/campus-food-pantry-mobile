@@ -123,20 +123,33 @@ export function Stepper({ value, max, min = 0, onChange, name }: {
   </View>;
 }
 
-export function ProductTile({ item, large = false }: { item: Pick<Item, 'name' | 'category'>; large?: boolean }) {
+export function ProductTile({ item, size = 'thumbnail' }: { item: Pick<Item, 'name' | 'category'>; size?: 'thumbnail' | 'shelf' | 'hero' }) {
+  const large = size === 'hero';
   const source = productPhoto(item, large);
-  return <View testID={large ? 'product-hero' : undefined} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.productTile, large ? s.hero : s.thumbnail]}>
+  return <View testID={large ? 'product-hero' : undefined} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.productTile, large ? s.hero : size === 'shelf' ? s.shelfPhoto : s.thumbnail]}>
     {source ? <Image accessible={false} source={source} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
       : <Icon name={item.category === 'Hygiene' ? 'soap' : 'kitchen'} color="#698a76" size={large ? 68 : 30} />}
   </View>;
 }
 
-export function RequestCard({ request }: { request: PantryRequest }) {
+const requestUpdates = {
+  PENDING: { title: 'Request submitted', detail: 'The pantry team will review your request.' },
+  APPROVED: { title: 'Request approved', detail: 'These items count toward the allowance for the week of approval.' },
+  DECLINED: { title: 'Request declined', detail: 'This request used no weekly allowance.' },
+} satisfies Record<PantryRequest['status'], { title: string; detail: string }>;
+
+export function RequestCard({ request, receipt = false }: { request: PantryRequest; receipt?: boolean }) {
+  const update = requestUpdates[request.status];
+  const [icon, , backgroundColor, color] = badges[request.status];
   return <View style={s.card}>
-    <View style={s.rowBetween}><Text style={s.subtitle}>Request #{request.id}</Text><Badge text={request.status} /></View>
-    <Text style={s.small}>{new Date(request.submittedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {units(request.totalUnits)}</Text>
-    <Disclosure title="Item details">{request.lines.map(line => <View key={line.itemId} style={s.rowBetween}><Text style={[s.body, s.grow]}>{line.name} · #{line.itemId}</Text><Text style={s.emphasis}>× {line.quantity}</Text></View>)}</Disclosure>
+    <View style={s.row}>
+      <View style={[s.statusIcon, { backgroundColor }]}><Icon name={icon} color={color} size={24} /></View>
+      <Text accessibilityRole="header" style={[receipt ? s.title : s.subtitle, s.grow]}>{update.title}</Text>
+    </View>
+    <Text style={s.body}>{update.detail}</Text>
     {request.decisionReason && <Notice text={request.decisionReason} error={request.status === 'DECLINED'} />}
+    <Text style={s.small}>Request #{request.id} · {new Date(request.submittedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {units(request.totalUnits)}</Text>
+    <Disclosure title="Item details">{request.lines.map(line => <View key={line.itemId} style={s.rowBetween}><Text style={[s.body, s.grow]}>{line.name} · #{line.itemId}</Text><Text style={s.emphasis}>× {line.quantity}</Text></View>)}</Disclosure>
   </View>;
 }
 
@@ -175,9 +188,11 @@ export const s = StyleSheet.create({
   secondary: { backgroundColor: colors.mint }, label: { color: colors.ink, fontSize: 14, fontFamily: 'ManropeSemiBold' },
   input: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#94a69a', borderRadius: 6, backgroundColor: colors.white, color: colors.ink, fontSize: 16, fontFamily: 'Manrope' },
   notice: { backgroundColor: colors.mint, padding: 12, borderRadius: 6, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  statusIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   badge: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', gap: 4, alignItems: 'center', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5 },
   badgeText: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontFamily: 'ManropeSemiBold' },
   segments: { flexDirection: 'row', gap: 4 }, segment: { flex: 1, height: 8, borderRadius: 3, backgroundColor: colors.mint },
+  basketShortcut: { width: '100%', maxWidth: 440, marginBottom: 8 },
   tabFrame: { position: 'absolute', left: 14, right: 14, alignItems: 'center' },
   tabs: { width: '100%', maxWidth: 440, flexDirection: 'row', padding: 5, borderRadius: 40, borderWidth: 1, borderColor: 'rgba(255,255,255,0.95)', backgroundColor: 'rgba(255,255,255,0.94)', boxShadow: '0 5px 22px rgba(0,53,37,0.14), 0 1px 4px rgba(0,53,37,0.08)' },
   tab: { flex: 1, minWidth: 0, minHeight: 49, paddingVertical: 4, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 32 },
@@ -187,6 +202,7 @@ export const s = StyleSheet.create({
   chipActive: { backgroundColor: colors.green, borderColor: colors.green }, chipText: { color: colors.green, fontSize: 13, fontFamily: 'ManropeSemiBold' },
   stepper: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', backgroundColor: colors.background, borderWidth: 1, borderColor: colors.line, borderRadius: 6 },
   stepValue: { minWidth: 24, textAlign: 'center', fontSize: 17, color: colors.green, fontFamily: 'ManropeBold', fontVariant: ['tabular-nums'] },
+  shelfPhoto: { width: 72, height: 76, borderRadius: 9 },
   thumbnail: { width: 56, height: 60 },
   productTile: { backgroundColor: colors.mint, borderRadius: 5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   hero: { width: '100%', aspectRatio: 1.65, borderRadius: 6 },
